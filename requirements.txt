@@ -6,7 +6,7 @@ mss>=9.0              # 跨平台屏幕截图
 
 # 平台相关依赖 / Platform-specific dependencies
 pywin32>=306; sys_platform == "win32"
-winsdk>=1.0.0b10; sys_platform == "win32" and python_version < "3.12"
+winsdk>=1.0.0b10; sys_platform == "win32"
 pynput>=1.7; sys_platform != "win32"
 pytesseract>=0.3.10; sys_platform != "win32"
 pyobjc-framework-Quartz>=10.0; sys_platform == "darwin"
