@@ -42,3 +42,6 @@ htmlcov/
 *.swo
 .DS_Store
 Thumbs.db
+
+# Acceptance evidence (local only)
+artifacts/

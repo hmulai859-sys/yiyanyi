@@ -30,7 +30,9 @@
 
 ### 安装与运行
 
-要求 Python **3.11+**。
+要求 Python **3.11+**（Python 3.12 / 3.13 均已实测可用）。
+
+> **Windows OCR 依赖说明**：Windows 内置 OCR 通过 `winsdk` 调用系统 WinRT 接口，`requirements.txt` 已按平台自动安装。实机验证：`winsdk 1.0.0b10` 在 CPython 3.12 x64 上可正常工作（`from winsdk.windows.media.ocr import OcrEngine` 导入成功、识别结果正常）。若你的环境装不上 `winsdk`，程序会在 OCR 后端初始化时给出可读错误，可改用 Tesseract 后端。
 
 ```bash
 # 1. 安装核心依赖
@@ -114,7 +116,9 @@ pyinstaller --noconsole --onefile --name screen-translator main.py
 
 ### Installation & Usage
 
-Requires Python **3.11+**.
+Requires Python **3.11+** (verified on 3.11, 3.12 and 3.13).
+
+> **Windows OCR note**: the built-in Windows OCR backend calls WinRT through `winsdk`, which `requirements.txt` installs per platform. Verified on real hardware: `winsdk 1.0.0b10` works on CPython 3.12 x64 (`from winsdk.windows.media.ocr import OcrEngine` imports and recognizes text). If `winsdk` cannot be installed, the OCR backend reports a readable error and you can switch to the Tesseract backend.
 
 ```bash
 pip install -r requirements.txt
