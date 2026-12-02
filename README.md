@@ -1,0 +1,138 @@
+# ScreenTranslator · 一键开关实时屏幕翻译
+
+[中文说明](#中文说明) | [English](#english)
+
+---
+
+## 中文说明
+
+**ScreenTranslator** 是一款轻量级桌面屏幕翻译工具：按下全局热键（默认 `Ctrl+Alt+T`），即可对当前前台活动窗口、鼠标框选区域或全屏内容进行截图 → 本地 OCR 识别文字及坐标 → 调用在线大模型 API 翻译 → 在透明置顶且鼠标穿透的覆盖层中将译文直接显示在原文字位置；再按一次热键即可关闭。
+
+### 核心功能
+
+- **一键全局热键**：默认 `Ctrl+Alt+T`，支持在设置中自定义组合键（修饰键 `Ctrl` / `Alt` / `Shift` / `Win` + 字母/数字/功能键）。
+- **三种捕获模式**：
+  - `active_window`：前台活动窗口（默认）
+  - `region`：全屏半透明拖拽框选区域（按 `Esc` 或右键取消）
+  - `fullscreen`：全屏（含多屏虚拟桌面）
+- **透明置顶、鼠标穿透覆盖层**：基于 PySide6 实现（Windows 叠加 `WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE`，跨平台启用 `WA_TransparentForMouseEvents`），译文浮层不抢焦点、不遮挡下方窗口交互。
+- **离线 OCR 后端**：Windows 默认使用系统内置 OCR（离线免费、免 Key），非 Windows 自动映射至 Tesseract OCR，并可选配 PaddleOCR。
+- **可插拔在线翻译**：默认内置 DeepSeek（OpenAI 兼容接口），支持切换 `deepseek` / `openai` / `openai_compat` / `custom`，自由配置 `Base URL`、`Model` 与 `API Key`。
+- **中文托盘与设置面板**：系统托盘图标实时展示状态与气泡提示，右键菜单支持开启/关闭翻译、打开设置与退出；API Key 仅保存在本机配置中，不会写入日志。
+
+### 平台支持说明
+
+| 平台 | 截图 | 全局热键 | 默认 OCR | 说明 |
+|---|---|---|---|---|
+| Windows 10 / 11 | Win32 / DWM 物理像素 | Win32 `RegisterHotKey` | Windows 内置 OCR | 主力支持平台 |
+| macOS | `mss` + Quartz（点坐标） | `pynput` | Tesseract OCR | 需授予「辅助功能」与「录屏」权限 |
+| Linux (X11) | `mss` | `pynput` | Tesseract OCR | 原生支持 X11；Wayland 下全局热键与选区捕获受限，建议切回 X11 或通过托盘菜单触发 |
+
+### 安装与运行
+
+要求 Python **3.11+**。
+
+```bash
+# 1. 安装核心依赖
+pip install -r requirements.txt
+
+# 或以可编辑方式安装（含开发依赖）
+pip install -e ".[dev]"
+
+# 2. 启动程序
+python main.py
+```
+
+> **macOS / Linux 使用 Tesseract OCR**：请先通过系统包管理器安装 `tesseract`（如 `brew install tesseract` 或 `sudo apt install tesseract-ocr`）。  
+> **可选 PaddleOCR**：如需更强的 CJK 识别，可按需安装 `pip install -e ".[paddle]"`。
+
+### 配置说明
+
+程序会自动在用户配置目录读写 `config.json`（首次启动若不存在则使用默认配置，若配置文件损坏会弹出提示且不会覆盖原文件）：
+
+- **Windows**：`%APPDATA%\ScreenTranslator\config.json`
+- **macOS**：`~/Library/Application Support/ScreenTranslator/config.json`
+- **Linux**：`${XDG_CONFIG_HOME:-~/.config}/ScreenTranslator/config.json`
+
+可参考仓库根目录的 [`config.example.json`](config.example.json)，或启动后右键系统托盘图标 → **「设置…」** 在中文界面中配置：
+
+```json
+{
+  "translator_provider": "deepseek",
+  "api_base": "https://api.deepseek.com",
+  "api_key": "sk-your-api-key",
+  "model": "deepseek-chat",
+  "source_lang": "auto",
+  "target_lang": "zh",
+  "ocr_backend": "windows",
+  "hotkey": "Ctrl+Alt+T",
+  "capture_mode": "active_window"
+}
+```
+
+### 热键与日常使用
+
+1. 启动 `python main.py`，系统托盘出现「译」字图标。
+2. 首次使用请在托盘右键菜单点击 **设置…**，填写 API Key 并保存（修改热键、OCR 后端或翻译配置后会立即热生效）。
+3. 按下 `Ctrl+Alt+T`（或左键单击托盘图标）触发一次截图 → OCR → 翻译 → 覆盖层渲染。
+4. 再次按下 `Ctrl+Alt+T` 立即隐藏并清空覆盖层。
+
+### 运行测试
+
+```bash
+pytest
+```
+
+### 打包为单文件可执行程序（Windows）
+
+```bash
+pip install pyinstaller
+pyinstaller --noconsole --onefile --name screen-translator main.py
+```
+
+打包产物位于 `dist/screen-translator.exe`，可在未安装 Python 的 Windows 机器上双击运行。
+
+### 文档与架构
+
+- 需求与验收标准：[SPEC.md](SPEC.md)
+- 技术选型与模块接口：[ARCHITECTURE.md](ARCHITECTURE.md)
+
+---
+
+## English
+
+**ScreenTranslator** is a lightweight desktop screen translation tool. Press a global hotkey (default `Ctrl+Alt+T`) to capture the active window, a dragged screen region, or the full screen, run local OCR with screen coordinates, translate via an online LLM API, and render translated text directly over the original text in a transparent, always-on-top, click-through overlay. Press the hotkey again to dismiss.
+
+### Features
+
+- **One-Key Global Hotkey**: Default `Ctrl+Alt+T`, customizable in the Settings dialog.
+- **Three Capture Modes**: Active window (`active_window`), interactive drag-to-select region (`region`), and full virtual desktop (`fullscreen`).
+- **Transparent Click-Through Overlay**: Built with PySide6 (`WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE` on Windows; `WA_TransparentForMouseEvents` cross-platform) so clicks pass directly to underlying windows.
+- **Pluggable Online Translators**: DeepSeek (`https://api.deepseek.com`, `deepseek-chat`) by default; supports `openai`, `openai_compat`, and `custom` endpoints.
+- **Offline OCR Backends**: Windows built-in OCR by default on Windows (auto-mapped to Tesseract on macOS/Linux), plus optional PaddleOCR.
+- **System Tray & Settings UI**: Tray icon with status tooltips, notifications, quick toggle, and persistent JSON settings without logging API keys.
+
+### Installation & Usage
+
+Requires Python **3.11+**.
+
+```bash
+pip install -r requirements.txt
+python main.py
+```
+
+Copy [`config.example.json`](config.example.json) or open **Settings** from the system tray menu to configure your API key, model, languages, hotkey, capture mode, and OCR backend.
+
+### Testing & Packaging
+
+```bash
+# Run tests
+pytest
+
+# Build standalone Windows executable
+pyinstaller --noconsole --onefile --name screen-translator main.py
+```
+
+### License
+
+Released under the [MIT License](LICENSE).

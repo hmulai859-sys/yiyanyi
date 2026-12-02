@@ -1,0 +1,13 @@
+# 核心模块无第三方强制依赖（纯标准库即可跑测试与 mock 全链路）。
+# 以下为可选依赖，按需安装：
+
+# 离线 OCR —— Windows 系统自带（推荐，Win10/11 内置，零额外安装，只需 winsdk）
+winsdk>=1.0.0
+
+# 离线 OCR —— Tesseract 备选（另需安装 Tesseract-OCR 二进制）
+pytesseract>=0.3.10
+Pillow>=9.0
+
+# 在线翻译用标准库 urllib，无需 requests/httpx。
+# 测试用 pytest：
+pytest>=7.0

@@ -1,0 +1,176 @@
+"""程序入口：组装配置、平台工厂、覆盖层、系统托盘与主控状态机并启动 Qt 事件循环。"""
+from __future__ import annotations
+
+import logging
+import os
+import sys
+from typing import Any, Callable
+
+from src.app_controller import AppController
+from src.config.schema import AppConfig
+from src.config.settings import ConfigStore, JsonConfigStore, default_config_path
+from src.overlay.overlay_window import QtOverlayWindow
+from src.overlay.region_selector import QtRegionSelector
+from src.platform_factory import (
+    create_capture_backend,
+    create_hotkey_manager,
+    create_ocr_engine,
+    create_translator,
+)
+from src.ui.settings_dialog import SettingsDialog
+from src.ui.tray import TrayController
+
+logger = logging.getLogger(__name__)
+
+
+def load_config_safe(store: ConfigStore) -> tuple[AppConfig, str | None]:
+    """安全读取配置：文件损坏时回退默认配置并返回提示文本，不覆盖原文件。"""
+    try:
+        return store.load(), None
+    except ValueError as exc:
+        path = getattr(store, "path", default_config_path())
+        return AppConfig(), f"{exc}（配置文件：{path}，当前已临时使用默认配置）"
+
+
+def detect_wayland_warning(
+    platform: str | None = None,
+    env: dict[str, str] | None = None,
+) -> str | None:
+    """在 Linux Wayland 会话下返回兼容性提示，其余环境返回 None。"""
+    plat = sys.platform if platform is None else platform
+    if not plat.startswith("linux"):
+        return None
+    environ = os.environ if env is None else env
+    session_type = environ.get("XDG_SESSION_TYPE", "").strip().lower()
+    wayland_display = environ.get("WAYLAND_DISPLAY", "").strip()
+    if session_type == "wayland" or wayland_display:
+        return "检测到 Linux Wayland 会话：全局热键与区域框选目前仅原生支持 X11，建议切换至 X11 会话或通过托盘菜单触发。"
+    return None
+
+
+def _create_qt_dispatcher() -> Any:
+    """创建跨线程安全派发器，将后台线程与热键线程回调切回 Qt 主线程执行。"""
+    from PySide6.QtCore import QObject, Qt, Signal, Slot
+
+    class _QtUiDispatcher(QObject):
+        _invoke = Signal(object)
+
+        def __init__(self) -> None:
+            super().__init__()
+            self._invoke.connect(self._run, Qt.ConnectionType.AutoConnection)
+
+        @Slot(object)
+        def _run(self, fn: Callable[[], None]) -> None:
+            fn()
+
+        def dispatch(self, fn: Callable[[], None]) -> None:
+            self._invoke.emit(fn)
+
+    return _QtUiDispatcher()
+
+
+def configure_logging() -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    """组装全部组件并运行 Qt 事件循环。"""
+    configure_logging()
+    try:
+        from PySide6.QtWidgets import QApplication
+    except ImportError as exc:
+        raise RuntimeError("未安装 PySide6，请先执行 `pip install -r requirements.txt`。") from exc
+
+    app = QApplication.instance() or QApplication(sys.argv if argv is None else argv)
+    app.setApplicationName("ScreenTranslator")
+    app.setQuitOnLastWindowClosed(False)
+
+    store = JsonConfigStore()
+    cfg, config_warning = load_config_safe(store)
+
+    capture = create_capture_backend()
+    hotkey_manager = create_hotkey_manager()
+    ocr_engine = create_ocr_engine(cfg.ocr_backend)
+    translator = create_translator(cfg)
+
+    overlay = QtOverlayWindow()
+    region_selector = QtRegionSelector()
+    dispatcher = _create_qt_dispatcher()
+
+    controller_ref: list[AppController] = []
+    settings_dialog_ref: list[SettingsDialog | None] = [None]
+
+    def _on_toggle() -> None:
+        if controller_ref:
+            controller_ref[0].toggle()
+
+    def _on_settings() -> None:
+        if not controller_ref:
+            return
+        existing = settings_dialog_ref[0]
+        if existing is not None and existing.isVisible():
+            existing.raise_()
+            existing.activateWindow()
+            return
+        dialog = SettingsDialog(
+            controller_ref[0].config,
+            config_store=store,
+            on_saved=controller_ref[0].update_config,
+        )
+        settings_dialog_ref[0] = dialog
+        try:
+            dialog.exec()
+        finally:
+            settings_dialog_ref[0] = None
+
+    def _on_quit() -> None:
+        if controller_ref:
+            controller_ref[0].stop()
+        tray.hide()
+        app.quit()
+
+    tray = TrayController(
+        on_toggle=_on_toggle,
+        on_settings=_on_settings,
+        on_quit=_on_quit,
+    )
+
+    controller = AppController(
+        cfg=cfg,
+        hotkey_manager=hotkey_manager,
+        capture=capture,
+        ocr=ocr_engine,
+        translator=translator,
+        overlay=overlay,
+        region_selector=region_selector,
+        notifier=tray,
+        ui_dispatcher=dispatcher.dispatch,
+        ocr_factory=create_ocr_engine,
+        translator_factory=create_translator,
+    )
+    controller_ref.append(controller)
+
+    app.aboutToQuit.connect(controller.stop)
+    tray.show()
+    controller.start()
+
+    if config_warning:
+        tray.show_message("配置文件异常", config_warning, is_error=True)
+    wayland_warning = detect_wayland_warning()
+    if wayland_warning:
+        tray.show_message("平台兼容性提示", wayland_warning, is_error=False)
+    elif not cfg.api_key:
+        tray.show_message(
+            "屏幕实时翻译已启动",
+            f"请先在托盘右键「设置…」中填写 API Key，然后按 {cfg.hotkey} 开启翻译。",
+            is_error=False,
+        )
+
+    return int(app.exec())
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,19 @@
+{
+  "source_lang": "auto",
+  "target_lang": "zh-CN",
+  "ocr_engine": "windows",
+  "translate_engine": "deepseek",
+  "cache_ttl_s": 3600,
+  "cache_max_entries": 2000,
+  "tesseract_cmd": "",
+  "deepseek": {
+    "api_key": "",
+    "base_url": "https://api.deepseek.com",
+    "model": "deepseek-chat",
+    "timeout_s": 30,
+    "max_retries": 3,
+    "retry_backoff_s": 0.8,
+    "min_request_interval_s": 0.35,
+    "max_chars_per_request": 4000
+  }
+}
