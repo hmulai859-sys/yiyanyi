@@ -3,6 +3,7 @@ PySide6>=6.6          # UI、系统托盘与透明置顶覆盖层
 httpx>=0.27           # 在线翻译 HTTP 客户端（OpenAI 兼容接口）
 Pillow>=10.0          # 图像处理
 mss>=9.0              # 跨平台屏幕截图
+keyring>=25.7,<26     # 系统凭据库存储 API Key
 
 # 平台相关依赖 / Platform-specific dependencies
 pywin32>=306; sys_platform == "win32"

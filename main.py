@@ -8,6 +8,7 @@ from typing import Any, Callable
 
 from src.app_controller import AppController
 from src.config.schema import AppConfig
+from src.config.secrets import UNAVAILABLE, SecretStoreError
 from src.config.settings import ConfigStore, JsonConfigStore, default_config_path
 from src.overlay.overlay_window import QtOverlayWindow
 from src.overlay.region_selector import QtRegionSelector
@@ -46,6 +47,52 @@ def detect_wayland_warning(
     if session_type == "wayland" or wayland_display:
         return "检测到 Linux Wayland 会话：全局热键与区域框选目前仅原生支持 X11，建议切换至 X11 会话或通过托盘菜单触发。"
     return None
+
+
+def build_startup_api_key_notice(
+    store: ConfigStore,
+    cfg: AppConfig,
+) -> tuple[str, str, bool] | None:
+    """查询系统凭据库中的 API Key 状态，返回 (标题, 内容, 是否错误) 或 None。"""
+    try:
+        stored_key = store.read_api_key(cfg.translator_provider)
+    except SecretStoreError as exc:
+        detail = str(exc) or UNAVAILABLE
+        return (
+            "系统凭据库不可用",
+            f"{detail}请检查系统凭据管理器状态后再配置 API Key。",
+            True,
+        )
+    if stored_key is None:
+        return (
+            "屏幕实时翻译已启动",
+            f"请先在托盘右键「设置…」中填写 API Key，然后按 {cfg.hotkey} 开启翻译。",
+            False,
+        )
+    return None
+
+
+def collect_startup_notices(
+    store: ConfigStore,
+    cfg: AppConfig,
+    *,
+    config_warning: str | None = None,
+    wayland_warning: str | None = None,
+) -> list[tuple[str, str, bool]]:
+    """汇总启动时需要向用户展示的托盘提示（配置异常、凭据库警告、平台兼容与 Key 状态）。"""
+    notices: list[tuple[str, str, bool]] = []
+    if config_warning:
+        notices.append(("配置文件异常", config_warning, True))
+    store_warning = getattr(store, "warning", None)
+    if store_warning:
+        notices.append(("凭据库与配置提示", store_warning, True))
+    if wayland_warning:
+        notices.append(("平台兼容性提示", wayland_warning, False))
+    else:
+        key_notice = build_startup_api_key_notice(store, cfg)
+        if key_notice is not None:
+            notices.append(key_notice)
+    return notices
 
 
 def _create_qt_dispatcher() -> Any:
@@ -157,17 +204,16 @@ def main(argv: list[str] | None = None) -> int:
     tray.show()
     controller.start()
 
-    if config_warning:
-        tray.show_message("配置文件异常", config_warning, is_error=True)
     wayland_warning = detect_wayland_warning()
-    if wayland_warning:
-        tray.show_message("平台兼容性提示", wayland_warning, is_error=False)
-    elif not cfg.api_key:
-        tray.show_message(
-            "屏幕实时翻译已启动",
-            f"请先在托盘右键「设置…」中填写 API Key，然后按 {cfg.hotkey} 开启翻译。",
-            is_error=False,
-        )
+    for title, message, is_error in collect_startup_notices(
+        store,
+        cfg,
+        config_warning=config_warning,
+        wayland_warning=wayland_warning,
+    ):
+        if is_error:
+            logger.warning("%s: %s", title, message)
+        tray.show_message(title, message, is_error=is_error)
 
     return int(app.exec())
 

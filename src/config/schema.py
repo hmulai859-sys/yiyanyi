@@ -1,7 +1,7 @@
 """配置数据模型。"""
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import dataclass, field, fields
 
 
 @dataclass
@@ -16,12 +16,16 @@ class AppConfig:
     hotkey: str = "Ctrl+Alt+T"
     capture_mode: str = "active_window"   # active_window | region | fullscreen
 
-    def to_dict(self) -> dict:
-        return asdict(self)
+    @classmethod
+    def _json_fields(cls) -> tuple[str, ...]:
+        return tuple(f.name for f in fields(cls) if f.name != "api_key")
+
+    def to_dict(self) -> dict[str, str]:
+        return {name: getattr(self, name) for name in self._json_fields()}
 
     @classmethod
     def from_dict(cls, d: dict) -> "AppConfig":
-        known = {f.name for f in fields(cls)}
+        known = cls._json_fields()
         if not isinstance(d, dict):
             raise ValueError("配置必须是 JSON 对象。")
         values = {k: v for k, v in d.items() if k in known}

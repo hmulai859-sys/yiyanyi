@@ -18,7 +18,7 @@
 - **透明置顶、鼠标穿透覆盖层**：基于 PySide6 实现（Windows 叠加 `WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE`，跨平台启用 `WA_TransparentForMouseEvents`），译文浮层不抢焦点、不遮挡下方窗口交互。
 - **离线 OCR 后端**：Windows 默认使用系统内置 OCR（离线免费、免 Key），非 Windows 自动映射至 Tesseract OCR，并可选配 PaddleOCR。
 - **可插拔在线翻译**：默认内置 DeepSeek（OpenAI 兼容接口），支持切换 `deepseek` / `openai` / `openai_compat` / `custom`，自由配置 `Base URL`、`Model` 与 `API Key`。
-- **中文托盘与设置面板**：系统托盘图标实时展示状态与气泡提示，右键菜单支持开启/关闭翻译、打开设置与退出；API Key 仅保存在本机配置中，不会写入日志。
+- **中文托盘与设置面板**：系统托盘图标实时展示状态与气泡提示，右键菜单支持开启/关闭翻译、打开设置与退出。
 
 ### 平台支持说明
 
@@ -56,13 +56,12 @@ python main.py
 - **macOS**：`~/Library/Application Support/ScreenTranslator/config.json`
 - **Linux**：`${XDG_CONFIG_HOME:-~/.config}/ScreenTranslator/config.json`
 
-可参考仓库根目录的 [`config.example.json`](config.example.json)，或启动后右键系统托盘图标 → **「设置…」** 在中文界面中配置：
+右键系统托盘图标，打开 **「设置…」** 来修改配置。`config.json` 只保存非密钥选项，例如：
 
 ```json
 {
   "translator_provider": "deepseek",
   "api_base": "https://api.deepseek.com",
-  "api_key": "sk-your-api-key",
   "model": "deepseek-chat",
   "source_lang": "auto",
   "target_lang": "zh",
@@ -71,6 +70,14 @@ python main.py
   "capture_mode": "active_window"
 }
 ```
+
+#### API Key 存在哪里？
+
+在「设置…」中输入 API Key 并保存。ScreenTranslator 用系统凭据库保管密钥：Windows 凭据管理器、macOS Keychain 或 Linux Secret Service。服务名是 `ScreenTranslator`，每个翻译提供商（provider）有独立的条目。重新打开设置时，密钥框保持空白；直接保存会保留原密钥，点「清除」再保存才会删除。
+
+新保存的 `config.json` 不含 `api_key` 字段。启动时如果发现旧版明文密钥，程序会先写入凭据库，并读回核对；只有核对成功才会从旧配置中删除该字段。迁移失败时会保留原配置并提示原因。
+
+如果系统凭据库锁定或不可用，仍可在设置中输入 API Key，然后点 **「仅本次使用」** 开始翻译。密钥和本次修改的其他设置只在当前进程中生效，不写入凭据库，也不会退回明文文件保存。程序重启后，需重新输入这个临时密钥。
 
 ### 热键与日常使用
 
@@ -125,7 +132,15 @@ pip install -r requirements.txt
 python main.py
 ```
 
-Copy [`config.example.json`](config.example.json) or open **Settings** from the system tray menu to configure your API key, model, languages, hotkey, capture mode, and OCR backend.
+Open **Settings** from the system tray menu to configure the translator, languages, hotkey, capture mode, and OCR backend.
+
+#### Where is my API key stored?
+
+Enter your API key in Settings. The app stores it in Windows Credential Manager, macOS Keychain, or Linux Secret Service under the service name `ScreenTranslator`, with a separate entry for each translation provider. Settings never fills the field with your saved key. Leave it untouched to keep the key, or click **Clear** and then **Save** to delete it.
+
+New `config.json` files have no `api_key` field. On startup, the app migrates a key from an older file to the credential store. It reads the key back and checks it before removing the plaintext field. If migration fails, the app keeps the old file and shows a warning.
+
+If the store is locked or unavailable, Settings still lets you type an API key, then click **Use for this session only**. The key and any other changes you make there apply to the current process only: they are not written to the credential store, and the app never falls back to saving keys in a plaintext file. You must re-enter the temporary key after restarting.
 
 ### Testing & Packaging
 
