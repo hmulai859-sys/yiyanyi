@@ -16,6 +16,11 @@ STATE_OCR = "ocr"
 STATE_TRANSLATING = "translating"
 STATE_RENDERING = "rendering"
 
+_OVERLAY_ESCAPE = Hotkey(modifiers=(), key="esc")
+_MAIN_HOTKEY_ID = 1
+_OVERLAY_HOTKEY_ID = 2  # 主热键使用 ID 1，覆盖层 Esc 使用 ID 2。
+_SETTINGS_HOTKEY_ID = 3  # 打开设置热键使用 ID 3。
+
 
 def _sanitize_error(message: str, api_key: str) -> str:
     """移除错误文案中可能包含的 API Key，避免泄露到日志或气泡提示。"""
@@ -47,6 +52,7 @@ class AppController:
         ocr_factory: Callable[[str], Any] | None = None,
         translator_factory: Callable[[AppConfig], Any] | None = None,
         on_state_change: Callable[[str], None] | None = None,
+        on_settings: Callable[[], None] | None = None,
     ) -> None:
         self._cfg = cfg
         self._hotkey_manager = hotkey_manager
@@ -60,6 +66,7 @@ class AppController:
         self._ocr_factory = ocr_factory
         self._translator_factory = translator_factory
         self._on_state_change = on_state_change
+        self._on_settings = on_settings
 
         self._lock = threading.RLock()
         self._state: str = STATE_IDLE
@@ -67,6 +74,8 @@ class AppController:
         self._generation: int = 0
         self._worker_thread: threading.Thread | None = None
         self._registered_hotkey: Hotkey | None = None
+        self._registered_settings_hotkey: Hotkey | None = None
+        self._escape_registered = False
 
     @property
     def config(self) -> AppConfig:
@@ -112,46 +121,98 @@ class AppController:
     def start(self) -> None:
         """注册全局热键并进入待机状态。"""
         self._register_hotkey_from_config(self._cfg)
+        if self._on_settings is not None:
+            self._register_settings_hotkey_from_config(self._cfg)
         self._set_state(STATE_IDLE, active=False)
 
     def stop(self) -> None:
         """停止运行中的任务、隐藏覆盖层并注销全部全局热键。"""
-        with self._lock:
-            self._generation += 1
-            self._overlay_visible = False
-        try:
-            self._overlay.clear()
-            self._overlay.hide()
-        except Exception:
-            logger.exception("停止时隐藏覆盖层失败")
+        self._cancel_and_hide()
         try:
             self._hotkey_manager.unregister_all()
         except Exception:
             logger.exception("注销热键失败")
         self._registered_hotkey = None
-        self._set_state(STATE_IDLE, active=False)
+        self._registered_settings_hotkey = None
 
     def _register_hotkey_from_config(self, cfg: AppConfig) -> None:
         try:
             hotkey = Hotkey.parse(cfg.hotkey)
-            self._hotkey_manager.register(hotkey, self.toggle)
+            if self._registered_settings_hotkey is not None and hotkey == self._registered_settings_hotkey:
+                self._registered_hotkey = None
+                self._notify(
+                    "热键冲突",
+                    f"主翻译热键 {cfg.hotkey} 与打开设置热键相同，已跳过注册；请修改其中一个热键。",
+                    is_error=True,
+                )
+                return
+            if hotkey == _OVERLAY_ESCAPE:
+                self._unregister_overlay_escape()  # 用户主动选择 Esc 作主热键时，不重复占用。
+            self._hotkey_manager.register(hotkey, self.toggle, hotkey_id=_MAIN_HOTKEY_ID)
             self._registered_hotkey = hotkey
         except Exception as exc:
             self._registered_hotkey = None
             self._notify("热键注册失败", f"无法注册热键 {cfg.hotkey}：{exc}", is_error=True)
+
+    def _register_settings_hotkey_from_config(self, cfg: AppConfig) -> None:
+        raw = (cfg.settings_hotkey or "").strip()
+        if not raw:
+            self._registered_settings_hotkey = None
+            return
+        try:
+            hotkey = Hotkey.parse(raw)
+            if self._registered_hotkey is not None and hotkey == self._registered_hotkey:
+                self._registered_settings_hotkey = None
+                self._notify(
+                    "设置热键冲突",
+                    f"打开设置热键 {cfg.settings_hotkey} 与主翻译热键相同，已跳过注册；请修改其中一个热键。",
+                    is_error=True,
+                )
+                return
+            if hotkey == _OVERLAY_ESCAPE:
+                self._unregister_overlay_escape()  # 用户主动选择 Esc 作设置热键时，不重复占用。
+            self._hotkey_manager.register(hotkey, self.open_settings, hotkey_id=_SETTINGS_HOTKEY_ID)
+            self._registered_settings_hotkey = hotkey
+        except Exception as exc:
+            self._registered_settings_hotkey = None
+            self._notify("设置热键注册失败", f"无法注册打开设置热键 {cfg.settings_hotkey}：{exc}", is_error=True)
+
+    def open_settings(self) -> None:
+        """设置热键回调入口（支持跨线程调用）：在 UI 线程打开设置窗口。"""
+        if self._on_settings is not None:
+            self._dispatch_ui(self._on_settings)
 
     def update_config(self, new_cfg: AppConfig) -> None:
         """应用新配置：热更新热键、OCR 后端与翻译器实例。"""
         old_cfg = self._cfg
         self._cfg = new_cfg
 
-        if new_cfg.hotkey != old_cfg.hotkey or self._registered_hotkey is None:
-            if self._registered_hotkey is not None:
-                try:
-                    self._hotkey_manager.unregister(self._registered_hotkey)
-                except Exception:
-                    logger.exception("注销旧热键失败")
+        main_changed = new_cfg.hotkey != old_cfg.hotkey or self._registered_hotkey is None
+        settings_changed = self._on_settings is not None and (
+            new_cfg.settings_hotkey != old_cfg.settings_hotkey
+            or (bool((new_cfg.settings_hotkey or "").strip()) and self._registered_settings_hotkey is None)
+        )
+
+        if main_changed and self._registered_hotkey is not None:
+            try:
+                self._hotkey_manager.unregister(self._registered_hotkey)
+            except Exception:
+                logger.exception("注销旧热键失败")
+            self._registered_hotkey = None
+
+        if settings_changed and self._registered_settings_hotkey is not None:
+            try:
+                self._hotkey_manager.unregister(self._registered_settings_hotkey)
+            except Exception:
+                logger.exception("注销旧设置热键失败")
+            self._registered_settings_hotkey = None
+
+        if main_changed:
             self._register_hotkey_from_config(new_cfg)
+        if settings_changed:
+            self._register_settings_hotkey_from_config(new_cfg)
+        if (main_changed or settings_changed) and self.is_overlay_visible:
+            self._register_overlay_escape(self._generation)
 
         if self._ocr_factory is not None and new_cfg.ocr_backend != old_cfg.ocr_backend:
             try:
@@ -216,13 +277,44 @@ class AppController:
             self._worker_thread = worker
         worker.start()
 
+    def _register_overlay_escape(self, generation: int) -> None:
+        if (
+            self._escape_registered
+            or self._registered_hotkey == _OVERLAY_ESCAPE
+            or self._registered_settings_hotkey == _OVERLAY_ESCAPE
+        ):
+            return
+
+        def close_if_current() -> None:
+            # 注销前入队的 Esc 不能误关下一次翻译，更不能像 toggle 一样开启翻译。
+            if self._is_current(generation) and self.is_overlay_visible:
+                self._cancel_and_hide()
+
+        try:
+            self._hotkey_manager.register(_OVERLAY_ESCAPE, lambda: self._dispatch_ui(close_if_current),
+                                          hotkey_id=_OVERLAY_HOTKEY_ID)
+            self._escape_registered = True
+        except Exception:
+            logger.warning("无法注册 Esc，可用主热键或托盘关闭译文。")
+
+    def _unregister_overlay_escape(self) -> None:
+        if self._escape_registered:
+            try:
+                self._hotkey_manager.unregister(_OVERLAY_ESCAPE)
+                self._escape_registered = False
+            except Exception:
+                logger.exception("注销覆盖层 Esc 失败")
+
     def _cancel_and_hide(self) -> None:
         with self._lock:
             self._generation += 1
             self._overlay_visible = False
+        self._unregister_overlay_escape()
         try:
-            self._overlay.clear()
-            self._overlay.hide()
+            try:
+                self._overlay.clear()
+            finally:
+                self._overlay.hide()
         except Exception:
             logger.exception("关闭覆盖层失败")
         self._set_state(STATE_IDLE, active=False)
@@ -302,11 +394,7 @@ class AppController:
                 if not self._is_current(generation):
                     return
                 if not blocks:
-                    with self._lock:
-                        self._overlay_visible = False
-                    self._overlay.clear()
-                    self._overlay.hide()
-                    self._set_state(STATE_IDLE, active=False)
+                    self._cancel_and_hide()
                     self._notify("屏幕实时翻译", "未识别到可翻译的文字。", is_error=False)
                     return
                 try:
@@ -316,10 +404,14 @@ class AppController:
                     self._overlay.show()
                     with self._lock:
                         self._overlay_visible = True
+                    # 先注册 Esc 再通告就绪：若状态回调抛异常，except 分支负责注销，
+                    # 否则 Esc 会滞留占用，抢走用户在其他程序里的按键。
+                    self._register_overlay_escape(generation)
                     self._set_state(STATE_IDLE, active=True)
                 except Exception as render_exc:
                     with self._lock:
                         self._overlay_visible = False
+                    self._unregister_overlay_escape()
                     self._set_state(STATE_IDLE, active=False)
                     self._notify("渲染失败", str(render_exc), is_error=True)
 

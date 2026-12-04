@@ -1,6 +1,8 @@
 """中文设置面板：配置翻译 API、语言、热键、捕获模式与 OCR 后端，并持久化到 ConfigStore。"""
 from __future__ import annotations
 
+from dataclasses import fields as dataclass_fields
+import sys
 from typing import Any, Callable
 
 from src.config.schema import AppConfig
@@ -62,9 +64,26 @@ OCR_BACKEND_OPTIONS: list[tuple[str, str]] = [
     ("tesseract", "Tesseract OCR（跨平台回退）"),
 ]
 
+DEFAULT_SETTINGS_HOTKEY = "Ctrl+Alt+S"
+DEFAULT_FLOATING_BUTTON_ENABLED = True
+
+
+def _parse_bool_flag(value: Any, *, default: bool = True) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in {"true", "1", "yes", "on"}:
+            return True
+        if normalized in {"false", "0", "no", "off"}:
+            return False
+    return default
+
+
 try:
     from PySide6.QtCore import Signal
     from PySide6.QtWidgets import (
+        QCheckBox,
         QComboBox,
         QDialog,
         QDialogButtonBox,
@@ -76,6 +95,10 @@ try:
         QPushButton,
         QVBoxLayout,
     )
+
+    from src.ui.help_dialog import show_help
+    from src.ui.hotkey_edit import HotkeyEdit
+    from src.ui.ocr_guidance import OcrInstallPanel
 
     _PYSIDE6_AVAILABLE = True
 except ImportError:  # pragma: no cover - 无 Qt 环境下保持模块可导入
@@ -95,6 +118,8 @@ def validate_and_build_config(
     ocr_backend: str,
     hotkey: str,
     capture_mode: str,
+    settings_hotkey: str | None = None,
+    floating_button_enabled: str | bool = DEFAULT_FLOATING_BUTTON_ENABLED,
 ) -> AppConfig:
     """校验表单输入并构造 AppConfig；非法字段抛出 ValueError。"""
     provider = translator_provider.strip() or "deepseek"
@@ -114,11 +139,23 @@ def validate_and_build_config(
     if not hk_str:
         raise ValueError("全局热键不能为空。")
     # 校验热键语法
-    Hotkey.parse(hk_str)
+    main_hk = Hotkey.parse(hk_str)
+    if settings_hotkey is None:
+        settings_hk_str = DEFAULT_SETTINGS_HOTKEY
+        if main_hk == Hotkey.parse(DEFAULT_SETTINGS_HOTKEY):
+            settings_hk_str = ""
+    else:
+        settings_hk_str = settings_hotkey.strip()
+        if settings_hk_str:
+            settings_hk = Hotkey.parse(settings_hk_str)
+            if settings_hk == main_hk:
+                raise ValueError("打开设置热键不能与主热键相同，请更换其他组合键。")
     if mode not in {"active_window", "region", "fullscreen"}:
         raise ValueError(f"不支持的捕获模式：{mode}")
 
-    return AppConfig(
+    floating_enabled = _parse_bool_flag(floating_button_enabled, default=True)
+    known_fields = {f.name for f in dataclass_fields(AppConfig)}
+    kwargs: dict[str, Any] = dict(
         translator_provider=provider,
         api_base=base,
         api_key=key,
@@ -129,6 +166,16 @@ def validate_and_build_config(
         hotkey=hk_str,
         capture_mode=mode,
     )
+    if "settings_hotkey" in known_fields:
+        kwargs["settings_hotkey"] = settings_hk_str
+    if "floating_button_enabled" in known_fields:
+        kwargs["floating_button_enabled"] = floating_enabled
+    cfg = AppConfig(**kwargs)
+    if "settings_hotkey" not in known_fields:
+        setattr(cfg, "settings_hotkey", settings_hk_str)
+    if "floating_button_enabled" not in known_fields:
+        setattr(cfg, "floating_button_enabled", floating_enabled)
+    return cfg
 
 
 class SettingsDialog(QDialog):  # type: ignore[misc]
@@ -224,9 +271,14 @@ class SettingsDialog(QDialog):  # type: ignore[misc]
             self._target_lang_combo.addItem(label, value)
         form.addRow("目标语言：", self._target_lang_combo)
 
-        self._hotkey_edit = QLineEdit(self)
-        self._hotkey_edit.setPlaceholderText("例如 Ctrl+Alt+T")
-        form.addRow("全局热键：", self._hotkey_edit)
+        self._hotkey_edit = HotkeyEdit(self)
+        form.addRow("热键（按键录制）：", self._hotkey_edit)
+
+        self._settings_hotkey_edit = HotkeyEdit(self)
+        form.addRow("打开设置热键：", self._settings_hotkey_edit)
+
+        self._floating_button_checkbox = QCheckBox("显示悬浮窗", self)
+        form.addRow("悬浮窗：", self._floating_button_checkbox)
 
         self._capture_mode_combo = QComboBox(self)
         for value, label in CAPTURE_MODE_OPTIONS:
@@ -237,6 +289,12 @@ class SettingsDialog(QDialog):  # type: ignore[misc]
         for value, label in OCR_BACKEND_OPTIONS:
             self._ocr_backend_combo.addItem(label, value)
         form.addRow("OCR 后端：", self._ocr_backend_combo)
+
+        self._ocr_guide = OcrInstallPanel(self)
+        self._ocr_guide.browser.setFixedHeight(150)
+        form.addRow(self._ocr_guide)
+        self._ocr_backend_combo.currentIndexChanged.connect(self._show_ocr_guide)
+        self._show_ocr_guide()
 
         root.addLayout(form)
 
@@ -256,9 +314,17 @@ class SettingsDialog(QDialog):  # type: ignore[misc]
         cancel_btn = buttons.button(QDialogButtonBox.StandardButton.Cancel)
         if cancel_btn is not None:
             cancel_btn.setText("取消")
+        help_button = buttons.addButton("查看使用说明", QDialogButtonBox.ButtonRole.HelpRole)
+        help_button.clicked.connect(lambda: show_help(self))
         buttons.accepted.connect(self._on_save_clicked)
         buttons.rejected.connect(self.reject)
         root.addWidget(buttons)
+
+    def _show_ocr_guide(self) -> None:
+        backend = self._ocr_backend_combo.currentData()
+        if backend in ("auto", "windows") and sys.platform != "win32":
+            backend = "tesseract"
+        self._ocr_guide.set_backend(backend)
 
     @staticmethod
     def _select_combo_data(combo: Any, value: str) -> None:
@@ -330,6 +396,10 @@ class SettingsDialog(QDialog):  # type: ignore[misc]
         self._select_combo_data(self._source_lang_combo, cfg.source_lang)
         self._select_combo_data(self._target_lang_combo, cfg.target_lang)
         self._hotkey_edit.setText(cfg.hotkey)
+        settings_hk = getattr(cfg, "settings_hotkey", DEFAULT_SETTINGS_HOTKEY)
+        self._settings_hotkey_edit.setText(str(settings_hk) if settings_hk is not None else "")
+        floating_enabled = getattr(cfg, "floating_button_enabled", DEFAULT_FLOATING_BUTTON_ENABLED)
+        self._floating_button_checkbox.setChecked(_parse_bool_flag(floating_enabled, default=True))
         self._select_combo_data(self._capture_mode_combo, cfg.capture_mode)
         self._select_combo_data(self._ocr_backend_combo, cfg.ocr_backend)
         self._refresh_key_status()
@@ -400,6 +470,8 @@ class SettingsDialog(QDialog):  # type: ignore[misc]
             ocr_backend=str(self._ocr_backend_combo.currentData() or "windows"),
             hotkey=self._hotkey_edit.text(),
             capture_mode=str(self._capture_mode_combo.currentData() or "active_window"),
+            settings_hotkey=self._settings_hotkey_edit.text(),
+            floating_button_enabled=self._floating_button_checkbox.isChecked(),
         )
 
     def _on_save_clicked(self) -> None:

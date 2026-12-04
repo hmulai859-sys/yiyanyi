@@ -18,6 +18,7 @@ from src.platform_factory import (
     create_ocr_engine,
     create_translator,
 )
+from src.ui.floating_button import FloatingButton
 from src.ui.settings_dialog import SettingsDialog
 from src.ui.tray import TrayController
 
@@ -150,9 +151,73 @@ def main(argv: list[str] | None = None) -> int:
     controller_ref: list[AppController] = []
     settings_dialog_ref: list[SettingsDialog | None] = [None]
 
+    def _is_floating_enabled(config: AppConfig) -> bool:
+        raw = getattr(config, "floating_button_enabled", "true")
+        if isinstance(raw, bool):
+            return raw
+        return str(raw).strip().lower() not in {"false", "0", "no", "off"}
+
+    def _initial_floating_pos(config: AppConfig) -> tuple[int, int] | None:
+        pos_raw = getattr(config, "floating_button_pos", "")
+        if isinstance(pos_raw, str) and "," in pos_raw:
+            parts = pos_raw.split(",", 1)
+            try:
+                return (int(parts[0].strip()), int(parts[1].strip()))
+            except ValueError:
+                pass
+        x_raw = getattr(config, "floating_button_x", None)
+        y_raw = getattr(config, "floating_button_y", None)
+        if x_raw not in (None, "") and y_raw not in (None, ""):
+            try:
+                return (int(x_raw), int(y_raw))
+            except (TypeError, ValueError):
+                pass
+        return None
+
+    def _save_config_quietly(config: AppConfig) -> None:
+        try:
+            store.save(config)
+        except Exception:
+            logger.exception("保存悬浮窗配置失败")
+
     def _on_toggle() -> None:
         if controller_ref:
             controller_ref[0].toggle()
+
+    def _apply_floating_visibility(visible: bool, *, persist: bool = False) -> None:
+        if visible:
+            floating_button.show()
+        else:
+            floating_button.hide()
+        tray.set_floating_checked(visible)
+        if persist and controller_ref:
+            current_cfg = controller_ref[0].config
+            current_val = getattr(current_cfg, "floating_button_enabled", "true")
+            setattr(
+                current_cfg,
+                "floating_button_enabled",
+                visible if isinstance(current_val, bool) else ("true" if visible else "false"),
+            )
+            _save_config_quietly(current_cfg)
+
+    def _on_floating_position_changed(x: int, y: int) -> None:
+        if not controller_ref:
+            return
+        current_cfg = controller_ref[0].config
+        if hasattr(current_cfg, "floating_button_pos"):
+            setattr(current_cfg, "floating_button_pos", f"{x},{y}")
+            _save_config_quietly(current_cfg)
+        elif hasattr(current_cfg, "floating_button_x") and hasattr(current_cfg, "floating_button_y"):
+            x_val = getattr(current_cfg, "floating_button_x")
+            y_val = getattr(current_cfg, "floating_button_y")
+            setattr(current_cfg, "floating_button_x", x if isinstance(x_val, int) else str(x))
+            setattr(current_cfg, "floating_button_y", y if isinstance(y_val, int) else str(y))
+            _save_config_quietly(current_cfg)
+
+    def _on_config_saved(new_cfg: AppConfig) -> None:
+        if controller_ref:
+            controller_ref[0].update_config(new_cfg)
+        _apply_floating_visibility(_is_floating_enabled(new_cfg), persist=False)
 
     def _on_settings() -> None:
         if not controller_ref:
@@ -165,7 +230,7 @@ def main(argv: list[str] | None = None) -> int:
         dialog = SettingsDialog(
             controller_ref[0].config,
             config_store=store,
-            on_saved=controller_ref[0].update_config,
+            on_saved=_on_config_saved,
         )
         settings_dialog_ref[0] = dialog
         try:
@@ -176,13 +241,25 @@ def main(argv: list[str] | None = None) -> int:
     def _on_quit() -> None:
         if controller_ref:
             controller_ref[0].stop()
+        floating_button.hide()
         tray.hide()
         app.quit()
+
+    floating_visible = _is_floating_enabled(cfg)
+    floating_button = FloatingButton(
+        on_click=_on_toggle,
+        on_hide=lambda: _apply_floating_visibility(False, persist=True),
+        on_open_settings=_on_settings,
+        on_position_changed=_on_floating_position_changed,
+        initial_position=_initial_floating_pos(cfg),
+    )
 
     tray = TrayController(
         on_toggle=_on_toggle,
         on_settings=_on_settings,
         on_quit=_on_quit,
+        on_toggle_floating=lambda checked: _apply_floating_visibility(checked, persist=True),
+        floating_visible=floating_visible,
     )
 
     controller = AppController(
@@ -197,11 +274,14 @@ def main(argv: list[str] | None = None) -> int:
         ui_dispatcher=dispatcher.dispatch,
         ocr_factory=create_ocr_engine,
         translator_factory=create_translator,
+        on_state_change=lambda state: floating_button.set_busy(state != "idle"),
     )
     controller_ref.append(controller)
 
     app.aboutToQuit.connect(controller.stop)
     tray.show()
+    if floating_visible:
+        floating_button.show()
     controller.start()
 
     wayland_warning = detect_wayland_warning()

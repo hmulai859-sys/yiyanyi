@@ -39,7 +39,9 @@ class StubHotkeyManager:
         self.unregistered: list[Hotkey] = []
         self.unregister_all_called = 0
 
-    def register(self, hotkey: Hotkey, callback: Callable[[], None]) -> None:
+    def register(self, hotkey: Hotkey, callback: Callable[[], None], *, hotkey_id: int = 1) -> None:
+        if hotkey in self.registered:
+            raise ValueError('duplicate key')
         self.registered[hotkey] = callback
 
     def unregister(self, hotkey: Hotkey) -> None:
@@ -234,6 +236,68 @@ def test_state_machine_full_cycle_and_toggle_off() -> None:
 
     controller.stop()
     assert hotkeys.unregister_all_called == 1
+
+
+@pytest.mark.parametrize('close_via', ['esc', 'main', 'stop'])
+def test_esc_scoped_to_visible_overlay(close_via) -> None:
+    esc = Hotkey((), 'esc')
+    keys, overlay = StubHotkeyManager(), StubOverlay()
+    ctl = AppController(AppConfig(), keys, StubCaptureBackend(), StubOcrEngine(), StubTranslator(), overlay)
+    ctl.start()
+    main_key = Hotkey.parse(ctl.config.hotkey)
+    assert set(keys.registered) == {main_key}
+    keys.registered[main_key]()
+    assert ctl.wait_for_idle() and overlay.visible
+    close = keys.registered[esc]
+    ctl.update_config(AppConfig(hotkey='F9'))
+    assert set(keys.registered) == {Hotkey.parse('F9'), esc}
+    {'esc': close, 'main': keys.registered[Hotkey.parse('F9')], 'stop': ctl.stop}[close_via]()
+    assert not overlay.visible and esc not in keys.registered and esc in keys.unregistered
+    assert (Hotkey.parse('F9') in keys.registered) == (close_via != 'stop')
+    close()  # WM_HOTKEY already queued before unregister must not restart translation.
+    assert not overlay.visible and overlay.show_count == 1
+    if close_via != 'stop':
+        ctl.toggle()
+        assert ctl.wait_for_idle() and overlay.visible
+        close()  # Nor may an old callback dismiss a newer overlay.
+        assert overlay.visible
+    ctl.stop()
+
+
+def test_esc_registration_failure_keeps_translation_and_main_hotkey(monkeypatch, caplog) -> None:
+    keys, overlay = StubHotkeyManager(), StubOverlay()
+    original = keys.register
+
+    def refuse_esc(hotkey, callback, **kwargs):
+        if hotkey == Hotkey((), 'esc'):
+            assert overlay.visible
+            raise RuntimeError('busy')
+        original(hotkey, callback, **kwargs)
+
+    monkeypatch.setattr(keys, 'register', refuse_esc)
+    ctl = AppController(AppConfig(), keys, StubCaptureBackend(), StubOcrEngine(), StubTranslator(), overlay)
+    ctl.start()
+    ctl.toggle()
+    assert ctl.wait_for_idle() and ctl.state == STATE_IDLE and overlay.visible
+    assert 'Esc' in caplog.text
+    keys.registered[Hotkey.parse(ctl.config.hotkey)]()
+    assert not overlay.visible
+
+
+def test_esc_released_after_post_show_error() -> None:
+    keys, overlay = StubHotkeyManager(), StubOverlay()
+    esc = Hotkey((), 'esc')
+
+    def fail_after_show(state):
+        if state == STATE_IDLE and overlay.visible:
+            raise RuntimeError('post-show error')
+
+    ctl = AppController(AppConfig(), keys, StubCaptureBackend(), StubOcrEngine(), StubTranslator(),
+                        overlay, on_state_change=fail_after_show)
+    ctl.start()
+    ctl.toggle()
+    assert ctl.wait_for_idle() and ctl.state == STATE_IDLE and not overlay.visible
+    assert esc not in keys.registered and esc in keys.unregistered
 
 
 def test_region_mode_capture_and_cancel() -> None:

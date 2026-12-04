@@ -7,7 +7,7 @@ from src.models.types import Hotkey
 
 
 class HotkeyManager(Protocol):
-    def register(self, hotkey: Hotkey, callback: Callable[[], None]) -> None:
+    def register(self, hotkey: Hotkey, callback: Callable[[], None], *, hotkey_id: int = 1) -> None:
         """注册全局热键；触发时回调（可能在非主线程）。"""
         ...
 

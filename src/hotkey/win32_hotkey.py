@@ -20,7 +20,7 @@ class Win32HotkeyManager(HotkeyManager):
     def __init__(self) -> None:
         self._threads: dict[Hotkey, tuple[int, threading.Thread]] = {}
 
-    def register(self, hotkey: Hotkey, callback: Callable[[], None]) -> None:
+    def register(self, hotkey: Hotkey, callback: Callable[[], None], *, hotkey_id: int = 1) -> None:
         if sys.platform != 'win32':
             raise RuntimeError("Win32 快捷键仅适用于 Windows。")
         if hotkey in self._threads:
@@ -39,18 +39,18 @@ class Win32HotkeyManager(HotkeyManager):
             try:
                 # 强制创建线程消息队列；随后调用方可安全 PostThreadMessage。
                 user.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)
-                if not user.RegisterHotKey(None, 1, modifiers, vk):
+                if not user.RegisterHotKey(None, hotkey_id, modifiers, vk):
                     raise RuntimeError("无法注册热键；可能已被其他应用占用。")
                 ready.set_result(ctypes.windll.kernel32.GetCurrentThreadId())
                 try:
                     while user.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-                        if msg.message == 0x0312 and msg.wParam == 1:  # WM_HOTKEY
+                        if msg.message == 0x0312 and msg.wParam == hotkey_id:  # WM_HOTKEY
                             try:
                                 callback()
                             except Exception:
                                 logging.getLogger(__name__).warning("快捷键回调失败。")
                 finally:
-                    user.UnregisterHotKey(None, 1)
+                    user.UnregisterHotKey(None, hotkey_id)
             except Exception as exc:
                 if not ready.done():
                     ready.set_exception(exc)

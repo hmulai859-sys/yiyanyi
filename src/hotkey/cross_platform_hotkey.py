@@ -13,7 +13,7 @@ class CrossPlatformHotkeyManager(HotkeyManager):
     def __init__(self) -> None:
         self._listeners = {}
 
-    def register(self, hotkey: Hotkey, callback: Callable[[], None]) -> None:
+    def register(self, hotkey: Hotkey, callback: Callable[[], None], *, hotkey_id: int = 1) -> None:
         if sys.platform.startswith('linux') and os.getenv('XDG_SESSION_TYPE', '').lower() == 'wayland':
             raise RuntimeError('Wayland 限制全局热键，请使用托盘开关或登录 Xorg 会话。')
         if hotkey in self._listeners:

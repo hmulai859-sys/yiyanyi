@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, fields
+from typing import Any
+
+_BOOL_FIELDS = frozenset({"floating_button_enabled"})
 
 
 @dataclass
@@ -14,13 +17,16 @@ class AppConfig:
     target_lang: str = "zh"
     ocr_backend: str = "windows"          # windows（其他平台自动选 Tesseract）| paddle | tesseract
     hotkey: str = "Ctrl+Alt+T"
+    settings_hotkey: str = "Ctrl+Alt+S"
     capture_mode: str = "active_window"   # active_window | region | fullscreen
+    floating_button_enabled: bool = True
+    floating_button_pos: str = ""
 
     @classmethod
     def _json_fields(cls) -> tuple[str, ...]:
         return tuple(f.name for f in fields(cls) if f.name != "api_key")
 
-    def to_dict(self) -> dict[str, str]:
+    def to_dict(self) -> dict[str, Any]:
         return {name: getattr(self, name) for name in self._json_fields()}
 
     @classmethod
@@ -29,6 +35,10 @@ class AppConfig:
         if not isinstance(d, dict):
             raise ValueError("配置必须是 JSON 对象。")
         values = {k: v for k, v in d.items() if k in known}
-        if not all(isinstance(v, str) for v in values.values()):
-            raise ValueError("配置项应为字符串。")
+        for k, v in values.items():
+            if k in _BOOL_FIELDS:
+                if not isinstance(v, bool):
+                    raise ValueError(f"配置项 {k} 应为布尔值。")
+            elif not isinstance(v, str):
+                raise ValueError(f"配置项 {k} 应为字符串。")
         return cls(**values)
