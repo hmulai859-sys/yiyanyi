@@ -297,6 +297,32 @@ def test_settings_hotkey_esc_skips_overlay_escape_without_conflict() -> None:
     ctl.stop()
 
 
+def test_main_registers_hotkey_that_opens_settings(monkeypatch, tmp_path) -> None:
+    from unittest.mock import Mock
+
+    import main
+
+    keys = RecordingHotkeyManager()
+    store = JsonConfigStore(tmp_path / "config.json", secret_store=MemorySecretStore())
+    monkeypatch.setattr(main, "create_hotkey_manager", lambda: keys)
+    monkeypatch.setattr(main, "JsonConfigStore", lambda: store)
+
+    # Keep the startup wiring and controller real, without touching the desktop.
+    app = Mock()
+    app.instance.return_value.exec.return_value = 0
+    monkeypatch.setattr("PySide6.QtWidgets.QApplication", app)
+    for widget in ("FloatingButton", "TrayController", "QtOverlayWindow", "QtRegionSelector"):
+        monkeypatch.setattr(main, widget, Mock())
+    dialog = Mock()
+    monkeypatch.setattr(main, "SettingsDialog", dialog)
+
+    assert main.main([]) == 0
+    shortcut = Hotkey.parse("Ctrl+Alt+S")
+    assert shortcut in keys.registered
+    keys.registered[shortcut][1]()
+    dialog.return_value.exec.assert_called_once_with()
+
+
 def test_without_on_settings_skips_settings_hotkey_registration() -> None:
     keys = RecordingHotkeyManager()
     ctl = AppController(

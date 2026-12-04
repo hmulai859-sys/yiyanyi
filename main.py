@@ -275,6 +275,7 @@ def main(argv: list[str] | None = None) -> int:
         ocr_factory=create_ocr_engine,
         translator_factory=create_translator,
         on_state_change=lambda state: floating_button.set_busy(state != "idle"),
+        on_settings=_on_settings,
     )
     controller_ref.append(controller)
 
