@@ -1,6 +1,8 @@
 """User-visible keyboard recording and in-app guidance."""
+import sys
+
 import pytest
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QPushButton, QTextBrowser
@@ -9,13 +11,21 @@ from src.config.schema import AppConfig
 from src.ui.settings_dialog import SettingsDialog
 
 
+# QTest takes Qt modifier codes. On macOS, physical Control normally sends Meta.
+if sys.platform == "darwin" and not QCoreApplication.testAttribute(Qt.ApplicationAttribute.AA_MacDontSwapCtrlAndMeta):
+    CTRL_KEY, CTRL_MOD, SYSTEM_MOD = Qt.Key.Key_Meta, Qt.KeyboardModifier.MetaModifier, Qt.KeyboardModifier.ControlModifier
+else:
+    CTRL_KEY, CTRL_MOD, SYSTEM_MOD = Qt.Key.Key_Control, Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.MetaModifier
+
+
 @pytest.fixture(scope="module")
 def app():
     return QApplication.instance() or QApplication(["test-guidance", "-platform", "offscreen"])
 
 
 @pytest.mark.parametrize(("key", "modifier", "expected"), [
-    (Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier, "Ctrl+A"),
+    (Qt.Key.Key_A, CTRL_MOD, "Ctrl+A"),
+    (Qt.Key.Key_F9, SYSTEM_MOD, "Win+F9"),
     (Qt.Key.Key_3, Qt.KeyboardModifier.AltModifier, "Alt+3"),
     (Qt.Key.Key_Left, Qt.KeyboardModifier.ShiftModifier, "Shift+Left"),
     (Qt.Key.Key_F1, Qt.KeyboardModifier.NoModifier, "F1"),
@@ -31,9 +41,9 @@ def test_key_chord_replaces_previous_hotkey(app, key, modifier, expected):
 def test_modifier_only_previews_but_never_changes_hotkey(app):
     dialog = SettingsDialog(AppConfig(hotkey=""))
     edit = dialog._hotkey_edit
-    QTest.keyPress(edit, Qt.Key.Key_Control)
+    QTest.keyPress(edit, CTRL_KEY)
     assert "Ctrl+" in (edit.placeholderText() + edit.text())
-    QTest.keyRelease(edit, Qt.Key.Key_Control)
+    QTest.keyRelease(edit, CTRL_KEY)
     assert edit.text() == ""
     with pytest.raises(ValueError):
         dialog.build_config()
@@ -42,7 +52,7 @@ def test_modifier_only_previews_but_never_changes_hotkey(app):
 def test_escape_cancels_chord_and_delete_clears(app):
     dialog = SettingsDialog(AppConfig(hotkey="F9"))
     edit = dialog._hotkey_edit
-    app.sendEvent(edit, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier))
+    app.sendEvent(edit, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_A, CTRL_MOD))
     assert edit.text() == "Ctrl+A"
     QTest.keyClick(edit, Qt.Key.Key_Escape)
     assert edit.text() == "F9"

@@ -45,11 +45,15 @@ paddle = [
 ]
 dev = [
     "pytest>=8.0",
+    "numpy>=1.26",
     "pyinstaller>=6.0",
 ]
 
 [project.scripts]
 screen-translator = "main:main"
+
+[tool.setuptools]
+py-modules = ["main"]
 
 [tool.setuptools.packages.find]
 where = ["."]

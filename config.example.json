@@ -1,11 +1,13 @@
 {
   "translator_provider": "deepseek",
   "api_base": "https://api.deepseek.com",
-  "api_key": "sk-your-api-key",
   "model": "deepseek-chat",
   "source_lang": "auto",
   "target_lang": "zh",
   "ocr_backend": "windows",
   "hotkey": "Ctrl+Alt+T",
-  "capture_mode": "active_window"
+  "settings_hotkey": "Ctrl+Alt+S",
+  "capture_mode": "active_window",
+  "floating_button_enabled": true,
+  "floating_button_pos": ""
 }

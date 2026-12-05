@@ -1,21 +1,17 @@
-# 决策记录：技术栈
+# 技术栈决策：PySide6 与本机桌面接口
 
-日期：2026-12-02
+初始决策日期：2026-12-02。Windows 是首要目标；macOS 和 Linux/X11 使用各自的捕获与热键后端。[README](../README.md) 列出当前安装要求和平台限制。
 
-## 决策：采用 Python 3.11 + PySide6 + 原生 Win32
+## 窗口与捕获
 
-- 三大硬需求（全局热键 / 截屏 / 透明置顶覆盖层）在 Windows 上均有成熟方案，Python 生态最全。
-- OCR 有两条路：Windows 内置 OCR（离线免费，`winsdk`/`dynwinrt`）与 PaddleOCR（CJK 更强，可选）。
-- DeepSeek 为 OpenAI 兼容接口（`base_url=https://api.deepseek.com`，`model=deepseek-chat`），`httpx` 直接调，天然可插拔。
+PySide6 提供托盘、设置、选区、悬浮按钮和译文覆盖层。Windows 用 Win32 注册热键，通过 DWM 获取可见窗口边界，再用 MSS 读取屏幕像素。macOS 和 X11 也使用 MSS 截图，分别从 Quartz 和 X11 窗口属性获取活动窗口的边界，使用 pynput 接收热键。[平台工厂](../src/platform_factory.py)只组装后端；导入工厂不会开始截图或注册热键。
 
-## 否决
+## 识别与翻译
 
-- Tauri 2：Rust 门槛高、双工具链，AI 团队并行迭代慢。
-- Electron：体积 100MB+、常驻内存高，对常驻后台小工具过重。
+[Windows OCR 后端](../src/ocr/windows_ocr.py)通过 WinRT 调用系统的离线文字识别，支持 PyWinRT 和 winsdk 绑定。macOS 和 Linux 默认使用 Tesseract；PaddleOCR 是可选后端。识别出的每个文字块都带有坐标。
 
-## 参考
+[主控制器](../src/app_controller.py)把文字列表和语言传给翻译器，不向它传递截图。内置的[翻译器](../src/translator/openai_compat.py)用 httpx 请求 Chat Completions 接口；默认使用 DeepSeek。译文沿用原文字块的坐标，显示在点击穿透的覆盖层上。
 
-- DeepSeek API（OpenAI 兼容）指引：https://github.com/andrewyng/context-hub
-- 微软 dynwinrt OCR 样例：https://github.com/microsoft/dynwinrt
-- PySide6 透明点击穿透覆盖层参考：https://github.com/1-apex/screen-draw
-- Win32 RegisterHotKey 全局热键：https://github.com/GianlucaBave/murmury/issues/144
+## 为什么不选 Tauri 或 Electron
+
+Tauri 需要维护额外的 Rust 和前端工具链；Electron 会额外引入 Chromium 运行时。两者在这个项目中仍需对接系统热键、窗口边界和 OCR。所选方案让 Qt 处理窗口交互，操作系统的差异保留在平台后端。
