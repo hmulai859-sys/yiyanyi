@@ -88,7 +88,7 @@ python main.py
 | 第三方 OpenAI 兼容端点 | ❌ | 仅测过 DeepSeek 官方端点，未更换 Base URL 和模型并用第三方真实密钥翻译。 |
 | Windows 11 托盘通知 | ⚠️ | 已确认调用 `showMessage`，且 `supportsMessages()` 返回 `true`；UI 自动化（UIA）未捕获瞬态气泡，无法据此确认是否显示。 |
 | 多显示器 | ❌ | 验收机只有一块 2880×1920 屏幕，未测试副屏。 |
-| 打包 EXE（A10） | ❌ | 未执行 PyInstaller 打包，也未在干净的 Windows 机器上运行打包产物。 |
+| 打包 EXE（A10） | ⚠️ | 已用 PyInstaller 6.22.3 打包出单文件 `screen-translator.exe`（79 MB），在本机实测能启动、热键注册成功、无报错。**但未在未装 Python 的干净 Windows 机器上运行过**，所以「免环境依赖」这一点仍然未证实。 |
 
 ### 测试和 Windows 打包
 
@@ -105,7 +105,9 @@ python -m pytest
 python -m PyInstaller --noconsole --onefile --name screen-translator main.py
 ```
 
-输出为 `dist/screen-translator.exe`。使用系统 OCR 仍需目标机具备相应语言组件；打包不会附送翻译服务的密钥。
+输出为 `dist/screen-translator.exe`（约 79 MB）。使用系统 OCR 仍需目标机具备相应语言组件；打包不会附送翻译服务的密钥。
+
+> 打包产物已在本机实测能启动并注册热键，但**尚未在未安装 Python 的干净机器上验证**。若你在一台干净 Windows 上试过，欢迎反馈结果。
 
 [需求规格（最初的 Windows 范围）](SPEC.md) · [初版架构设计](ARCHITECTURE.md) · [技术栈说明](docs/decisions-tech-stack.md) · [MIT 许可证](LICENSE)
 
@@ -153,7 +155,7 @@ All hardware checks took place on one Windows machine. Timings are individual ob
 | Third-party OpenAI-compatible endpoints | ❌ | Only the official DeepSeek endpoint was tested. No translation used a different base URL and model with a real third-party key. |
 | Windows 11 tray notification | ⚠️ | The app called `showMessage` and `supportsMessages()` returned `true`. UI Automation (UIA) did not capture the transient toast, so its appearance remains unconfirmed. |
 | Multiple monitors | ❌ | The test machine had one 2880×1920 display. No secondary monitor was tested. |
-| Packaged EXE (A10) | ❌ | No one ran the PyInstaller build or tested a packaged executable on a clean Windows machine. |
+| Packaged EXE (A10) | ⚠️ | PyInstaller 6.22.3 produced a single-file `screen-translator.exe` (79 MB). It starts, registers its hotkeys and logs no errors on this machine. **It has not been run on a clean Windows machine without Python**, so "no environment needed" is still unproven. |
 
 ### Tests and Windows build
 
