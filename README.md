@@ -1,6 +1,15 @@
 # ScreenTranslator · 屏幕翻译
 
+[![CI](https://github.com/hmulai859-sys/yiyanyi/actions/workflows/ci.yml/badge.svg)](https://github.com/hmulai859-sys/yiyanyi/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
+[![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D4.svg)](#平台与-ocr)
+
 [中文说明](#中文说明) · [English](#english)
+
+> **yiyanyi（一眼译）** — 按一下，屏幕上的外语一眼就懂。
+>
+> 只改了仓库名；程序名、配置路径与凭据库服务名仍是 `ScreenTranslator`，升级不会丢配置或 API Key。
 
 ## 中文说明
 
@@ -72,8 +81,8 @@ python main.py
 | 鼠标穿透覆盖层 | ✅ | 用 `SendInput` 点击覆盖层，下方窗口收到了点击；另核对了 `GWL_EXSTYLE`。 |
 | DeepSeek 官方 API | ✅ | 用真实 API Key 完成端到端翻译，耗时 797 ms。 |
 | API Key 凭据存储 | ✅ | 在 Windows 实机通过 `WinVaultKeyring` 验证。 |
-| macOS | ❌ | 已实现 Quartz、MSS 和 pynput 路径；CI 只跑逻辑单测，未在 Mac 实机验证截图、热键或覆盖层。 |
-| Linux | ❌ | 已实现 X11 路径；CI 只跑逻辑单测，未在 Linux 实机验证截图、热键或覆盖层。Wayland 不支持。 |
+| macOS | ⚠️ | 已实现 Quartz、MSS 和 pynput 路径。CI 在真实 macOS runner 上跑通全部 99 个用例（含代码逻辑与降级路径），但那是无桌面会话的环境；**没有人在 Mac 桌面上验证过截图、全局热键或透明覆盖层**。 |
+| Linux | ⚠️ | 已实现 X11 路径。CI 在真实 Ubuntu runner 上跑通全部 99 个用例；同样是 headless 环境，**没有人验证过桌面交互**。Wayland 不支持。 |
 | PaddleOCR | ⚠️ | 单测使用 NumPy 模拟数据；未安装 `paddlepaddle` 和 `paddleocr`，也未用真实模型识别图片。 |
 | Tesseract | ⚠️ | 单测覆盖代码路径；未安装系统 Tesseract 引擎实测。 |
 | 第三方 OpenAI 兼容端点 | ❌ | 仅测过 DeepSeek 官方端点，未更换 Base URL 和模型并用第三方真实密钥翻译。 |
@@ -101,6 +110,8 @@ python -m PyInstaller --noconsole --onefile --name screen-translator main.py
 [需求规格（最初的 Windows 范围）](SPEC.md) · [初版架构设计](ARCHITECTURE.md) · [技术栈说明](docs/decisions-tech-stack.md) · [MIT 许可证](LICENSE)
 
 ## English
+
+> The repository is named **yiyanyi** (一眼译, "translated at a glance"). Only the repository name changed — the application name, config path and credential-store service are still `ScreenTranslator`, so upgrading does not lose your settings or API key.
 
 ScreenTranslator takes a single screenshot, recognizes text locally and displays the translation over the original text in a click-through overlay. It does not record the screen continuously or follow a moving window. **Your translation provider receives the recognized text, not the screenshot.** Use region selection to avoid sending unrelated text.
 
@@ -135,8 +146,8 @@ All hardware checks took place on one Windows machine. Timings are individual ob
 | Click-through overlay | ✅ | The window underneath received a `SendInput` click through the overlay. The check also inspected `GWL_EXSTYLE`. |
 | Official DeepSeek API | ✅ | End-to-end translation with a real API key took 797 ms. |
 | API key storage | ✅ | Verified on Windows with `WinVaultKeyring`. |
-| macOS | ❌ | The code uses Quartz, MSS and pynput. CI runs logic tests only; no one has verified capture, hotkeys or the overlay on a Mac. |
-| Linux | ❌ | The code targets X11. CI runs logic tests only; no one has verified capture, hotkeys or the overlay on a Linux desktop. Wayland is not supported. |
+| macOS | ⚠️ | The code uses Quartz, MSS and pynput. CI runs all 99 tests on a real macOS runner, covering logic and fallback paths, but that runner has no desktop session. **No one has verified capture, global hotkeys or the overlay on a real Mac desktop.** |
+| Linux | ⚠️ | The code targets X11. CI runs all 99 tests on a real Ubuntu runner, again headless. **No one has verified the desktop interactions.** Wayland is not supported. |
 | PaddleOCR | ⚠️ | Unit tests use synthetic NumPy data. No one installed `paddlepaddle` and `paddleocr` or ran a real model on an image. |
 | Tesseract | ⚠️ | Unit tests cover the code path; no one installed and tested the system Tesseract engine. |
 | Third-party OpenAI-compatible endpoints | ❌ | Only the official DeepSeek endpoint was tested. No translation used a different base URL and model with a real third-party key. |
