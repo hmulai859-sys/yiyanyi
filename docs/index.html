@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>一眼译 yiyanyi · 屏幕上的外语，一眼就懂</title>
+<meta name="description" content="一键把屏幕上的任意语言译成你的母语。Windows 桌面工具，截图 + 本地 OCR + 在线翻译 + 透明穿透覆盖层。">
+<meta property="og:title" content="一眼译 yiyanyi · 屏幕上的外语，一眼就懂">
+<meta property="og:description" content="按一次热键，译文直接盖在原文位置上。">
+<meta property="og:type" content="website">
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg-soft: #161b22;
+    --border: #30363d;
+    --fg: #e6edf3;
+    --fg-dim: #8b949e;
+    --accent: #2f81f7;
+    --accent-soft: #1f6feb;
+    --ok: #3fb950;
+    --warn: #d29922;
+    --bad: #f85149;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #ffffff;
+      --bg-soft: #f6f8fa;
+      --border: #d0d7de;
+      --fg: #1f2328;
+      --fg-dim: #59636e;
+      --accent: #0969da;
+      --accent-soft: #0550ae;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 16px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 0 24px; }
+
+  header { padding: 88px 0 56px; text-align: center; }
+  .mark {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 72px; height: 72px; border-radius: 20px;
+    background: linear-gradient(135deg, var(--accent), #7c3aed);
+    color: #fff; font-size: 34px; font-weight: 700; letter-spacing: -2px;
+    margin-bottom: 24px;
+  }
+  h1 { font-size: 40px; line-height: 1.2; margin: 0 0 14px; letter-spacing: -0.5px; }
+  h1 .sub { display: block; font-size: 17px; font-weight: 400; color: var(--fg-dim); letter-spacing: 0; margin-top: 10px; }
+  .tagline { font-size: 19px; color: var(--fg-dim); max-width: 620px; margin: 0 auto 34px; }
+
+  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 12px 22px; border-radius: 8px; font-weight: 600;
+    text-decoration: none; border: 1px solid var(--border);
+    color: var(--fg); background: var(--bg-soft);
+    transition: transform .12s ease, border-color .12s ease;
+  }
+  .btn:hover { transform: translateY(-1px); border-color: var(--fg-dim); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: var(--accent-soft); border-color: var(--accent-soft); }
+  .btn small { font-weight: 400; opacity: .8; }
+
+  section { padding: 44px 0; border-top: 1px solid var(--border); }
+  h2 { font-size: 24px; margin: 0 0 8px; letter-spacing: -0.3px; }
+  .lead { color: var(--fg-dim); margin: 0 0 24px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .card {
+    background: var(--bg-soft); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px;
+  }
+  .card h3 { margin: 0 0 8px; font-size: 16px; }
+  .card p { margin: 0; color: var(--fg-dim); font-size: 14px; line-height: 1.6; }
+
+  .flow {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    font-size: 14px; color: var(--fg-dim); margin: 20px 0 0;
+  }
+  .flow span.step {
+    background: var(--bg-soft); border: 1px solid var(--border);
+    border-radius: 999px; padding: 6px 14px; color: var(--fg);
+  }
+  .flow .arrow { color: var(--fg-dim); }
+
+  pre {
+    background: var(--bg-soft); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px 18px; overflow-x: auto;
+    font: 13px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+  code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .92em; }
+  p code, li code { background: var(--bg-soft); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--fg-dim); font-weight: 600; white-space: nowrap; }
+  td.st { white-space: nowrap; font-weight: 600; }
+  .st.ok { color: var(--ok); }
+  .st.warn { color: var(--warn); }
+  .st.bad { color: var(--bad); }
+
+  kbd {
+    background: var(--bg-soft); border: 1px solid var(--border);
+    border-bottom-width: 2px; border-radius: 5px; padding: 2px 7px;
+    font: 12px ui-monospace, Consolas, monospace;
+  }
+
+  .note {
+    border-left: 3px solid var(--accent); background: var(--bg-soft);
+    padding: 14px 18px; border-radius: 0 8px 8px 0; margin: 20px 0;
+    color: var(--fg-dim); font-size: 14px;
+  }
+  .note strong { color: var(--fg); }
+
+  footer { padding: 40px 0 64px; color: var(--fg-dim); font-size: 14px; text-align: center; border-top: 1px solid var(--border); }
+  footer a { color: var(--fg-dim); text-decoration: none; border-bottom: 1px solid var(--border); }
+  footer a:hover { color: var(--accent); border-color: var(--accent); }
+
+  .en { color: var(--fg-dim); font-size: 13px; font-style: italic; }
+  @media (max-width: 640px) {
+    header { padding: 56px 0 40px; }
+    h1 { font-size: 30px; }
+    .tagline { font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <div class="mark">译</div>
+  <h1>
+    一眼译 <span style="color:var(--fg-dim);font-weight:400">yiyanyi</span>
+    <span class="sub">屏幕上的外语，一眼就懂</span>
+  </h1>
+  <p class="tagline">
+    按一次热键，截图 → 本地 OCR → 在线翻译 → 译文直接盖在原文位置上。
+    鼠标可以穿透译文点下面的按钮，不打断你正在做的事。
+  </p>
+  <div class="cta">
+    <a class="btn primary" href="https://github.com/hmulai859-sys/yiyanyi">在 GitHub 查看</a>
+    <a class="btn" href="https://github.com/hmulai859-sys/yiyanyi#从源码启动">从源码启动 <small>Python 3.11+</small></a>
+  </div>
+</header>
+
+<section class="wrap">
+  <h2>它做什么</h2>
+  <p class="lead">不切窗口、不复制粘贴、不来回对照。</p>
+
+  <div class="flow">
+    <span class="step">按 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd></span>
+    <span class="arrow">→</span>
+    <span class="step">截一张图</span>
+    <span class="arrow">→</span>
+    <span class="step">本地 OCR 取文字与坐标</span>
+    <span class="arrow">→</span>
+    <span class="step">调翻译 API</span>
+    <span class="arrow">→</span>
+    <span class="step">译文覆盖在原文上</span>
+  </div>
+
+  <div class="grid" style="margin-top:26px">
+    <div class="card">
+      <h3>译文在原位</h3>
+      <p>按 OCR 识别出的文字坐标逐块绘制，不是弹一个翻译结果框让你自己找。</p>
+    </div>
+    <div class="card">
+      <h3>鼠标能穿过去</h3>
+      <p>覆盖层是透明、置顶且穿透的。点译文下方原本的按钮，点击会直接落到那个按钮上。</p>
+    </div>
+    <div class="card">
+      <h3>截图不出本机</h3>
+      <p>OCR 在本地完成。<strong>翻译服务只收到识别出的文字，收不到截图。</strong></p>
+    </div>
+    <div class="card">
+      <h3>三种截取范围</h3>
+      <p>前台活动窗口、鼠标框选一块区域、或者整块屏幕。担心中途露出敏感内容就用框选。</p>
+    </div>
+    <div class="card">
+      <h3>翻译服务可换</h3>
+      <p>默认 DeepSeek，也能填任意 OpenAI 兼容的 Base URL 与模型。</p>
+    </div>
+    <div class="card">
+      <h3>密钥不进配置文件</h3>
+      <p>API Key 存系统凭据库（Windows 凭据管理器 / macOS 钥匙串 / Linux Secret Service），<code>config.json</code> 里没有明文。</p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap">
+  <h2>快速开始</h2>
+  <p class="lead">Windows 10 / 11，64 位 Python 3.12 推荐（最低 3.11）。</p>
+<pre><code>git clone https://github.com/hmulai859-sys/yiyanyi.git
+cd yiyanyi
+python -m pip install -r requirements.txt
+python main.py</code></pre>
+
+  <ol style="color:var(--fg-dim);font-size:14px;line-height:1.9">
+    <li>启动后按 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>S</kbd> 或右键托盘「译」字图标 →「设置…」，填入翻译服务的 API Key 并保存。</li>
+    <li>切回你要读的窗口，按 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>T</kbd>；也可以点桌面上的悬浮窗，或从托盘选「开启翻译」。</li>
+    <li>译文出现后，按 <kbd>Esc</kbd>、再按一次翻译热键、或点悬浮窗即可关闭。</li>
+  </ol>
+
+  <div class="note">
+    <strong>热键可以自己录。</strong>在设置里点热键框，直接按下组合键就行，不用记格式。
+    打开设置的组合不能与翻译热键相同。
+  </div>
+</section>
+
+<section class="wrap">
+  <h2>验证状态</h2>
+  <p class="lead">这些结果都来自同一台 Windows 机器的实测。耗时是单次观测，不是性能承诺。</p>
+  <p style="font-size:14px;color:var(--fg-dim);margin:0 0 16px">
+    <span class="st ok">✅</span> 实机验证　
+    <span class="st warn">⚠️</span> 仅有代码或单测，实际效果未确认　
+    <span class="st bad">❌</span> 未验证
+  </p>
+  <table>
+    <thead><tr><th>项目</th><th>状态</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>Windows 截图三模式</td><td class="st ok">✅</td><td>活动窗口 / 框选 / 全屏，像素差异为零</td></tr>
+      <tr><td>Windows 内置 OCR</td><td class="st ok">✅</td><td>zh-Hans-CN，5 个文本块，85 ms</td></tr>
+      <tr><td>全局热键</td><td class="st ok">✅</td><td>翻译 / 设置 / Esc 均真实注册并按键触发</td></tr>
+      <tr><td>鼠标穿透覆盖层</td><td class="st ok">✅</td><td>SendInput 点击穿透到下层窗口</td></tr>
+      <tr><td>DeepSeek 官方 API</td><td class="st ok">✅</td><td>真实 Key 端到端，797 ms</td></tr>
+      <tr><td>API Key 凭据存储</td><td class="st ok">✅</td><td>Windows 凭据管理器实测</td></tr>
+      <tr><td>macOS</td><td class="st warn">⚠️</td><td>CI 在真实 macOS runner 跑通 99 用例，但无桌面会话；<strong>桌面交互未验证</strong></td></tr>
+      <tr><td>Linux</td><td class="st warn">⚠️</td><td>同上，仅 X11；Wayland 不支持</td></tr>
+      <tr><td>PaddleOCR</td><td class="st warn">⚠️</td><td>单测用模拟数据，未跑真实模型</td></tr>
+      <tr><td>Tesseract</td><td class="st warn">⚠️</td><td>未安装真实引擎实测</td></tr>
+      <tr><td>第三方 OpenAI 兼容端点</td><td class="st bad">❌</td><td>只测过 DeepSeek 官方端点</td></tr>
+      <tr><td>多显示器</td><td class="st bad">❌</td><td>验收机单屏</td></tr>
+      <tr><td>打包 EXE</td><td class="st bad">❌</td><td>未执行 PyInstaller，未在干净机器运行</td></tr>
+    </tbody>
+  </table>
+  <p style="font-size:13px;color:var(--fg-dim);margin-top:14px">
+    完整的验证记录与缺口说明见
+    <a href="https://github.com/hmulai859-sys/yiyanyi#验证状态" style="color:var(--accent)">README</a>。
+  </p>
+</section>
+
+<section class="wrap">
+  <h2>隐私说清楚</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>留在本机</h3>
+      <p>截图、OCR 识别、配置读写、API Key 保管，全部在你自己的机器上完成。</p>
+    </div>
+    <div class="card">
+      <h3>发出去的</h3>
+      <p>只有识别出来的文字，发往你自己填的翻译服务地址。没有中间服务器。</p>
+    </div>
+    <div class="card">
+      <h3>你要注意的</h3>
+      <p>全屏模式会把整屏文字都发出去。屏幕上有银行、私信之类内容时，请改用框选。</p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap">
+  <h2>关于这个名字</h2>
+  <p class="lead en">About the name</p>
+  <p style="color:var(--fg-dim);font-size:14px">
+    仓库叫 <strong>yiyanyi（一眼译）</strong>，取「一眼看穿」的意思。
+    程序名、配置路径和凭据库服务名仍然是 <code>ScreenTranslator</code>，
+    所以改仓库名不会让你丢配置或 API Key。
+  </p>
+</section>
+
+<footer class="wrap">
+  <p>
+    <a href="https://github.com/hmulai859-sys/yiyanyi">GitHub</a> ·
+    <a href="https://github.com/hmulai859-sys/yiyanyi/blob/main/LICENSE">MIT License</a> ·
+    <a href="https://github.com/hmulai859-sys/yiyanyi#english">English README</a>
+  </p>
+  <p style="margin-top:10px">只为 Windows 桌面而做。截图 + 本地 OCR + 在线翻译 + 透明覆盖层。</p>
+</footer>
+
+</body>
+</html>
